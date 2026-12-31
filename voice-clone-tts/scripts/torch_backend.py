@@ -32,6 +32,44 @@ def local_only():
         _guard.active = before
 
 
+def _vox_prompt(model, reference, transcript):
+    """Encode a normalized local WAV for the VoxCPM 2 prompt-cache API.
+
+    Use SoundFile and soxr directly. Loading the general-purpose audio reader
+    for the first time can start a Numba compiler alongside the resident model.
+    Keep the reference and continuation aligned at opposite ends of each patch.
+    """
+    import numpy as np
+    import soundfile as sf
+    import soxr
+    import torch
+
+    samples, hz = sf.read(reference, dtype="float32")
+    if samples.ndim != 1 or not samples.size or not np.isfinite(samples).all():
+        raise ValueError("请使用有效的单声道参考录音。")
+    encoder = model.audio_vae
+    rate = encoder.sample_rate
+    if hz != rate:
+        length = (len(samples) * rate + hz - 1) // hz
+        samples = soxr.resample(samples, hz, rate, quality="HQ")[:length]
+        if len(samples) < length:
+            samples = np.pad(samples, (0, length - len(samples)))
+    extra = -len(samples) % (model.patch_size * encoder.chunk_size)
+
+    def encode(left):
+        padded = np.pad(samples, (extra, 0) if left else (0, extra))
+        x = torch.from_numpy(padded).to(model.device).reshape(1, -1)
+        frames = encoder.encode(x, rate)[0].cpu().transpose(0, 1)
+        return frames.unflatten(0, (-1, model.patch_size))
+
+    features = encode(False)
+    cache = {"mode": "reference", "ref_audio_feat": features}
+    if transcript:
+        cache.update(mode="ref_continuation", prompt_text=transcript,
+                     audio_feat=encode(True) if extra else features)
+    return cache
+
+
 class LocalTorch:
     @local_only()
     def __init__(self, name, directory):
@@ -66,13 +104,13 @@ class LocalTorch:
             if self.name == VOX:
                 instruction = options.get("instruct")
                 line = f"({instruction}){text}" if instruction else text
-                args = {}
-                if not instruction and options.get("prompt_text"):
-                    args.update(prompt_wav_path=ref, prompt_text=options["prompt_text"])
-                audio = self.model.generate(
-                    text=line, reference_wav_path=ref, max_len=max_tokens,
+                model = self.model.tts_model
+                prompt = _vox_prompt(model, ref, None if instruction else options.get("prompt_text"))
+                wav, _, _ = model.generate_with_prompt_cache(
+                    target_text=" ".join(line.split()), prompt_cache=prompt, max_len=max_tokens,
                     cfg_value=options["cfg_value"], inference_timesteps=options["inference_timesteps"],
-                    normalize=False, denoise=False, **args)
+                    retry_badcase=True)
+                audio = wav.squeeze(0).cpu().numpy()
                 rate = self.sample_rate
                 count = len(audio) // 7680
             else:
