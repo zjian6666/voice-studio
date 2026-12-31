@@ -7,12 +7,12 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -37,7 +37,6 @@ func TestInstallAndSynthesize(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Minute)
 	defer cancel()
 	s := newStudio(root, 32001)
-	s.testStacks = os.Stderr
 	defer s.shutdown()
 	t.Log("Installing", model)
 	if err := s.setup(ctx, operation{Action: "install", Models: []string{model}}); err != nil {
@@ -55,8 +54,14 @@ func TestInstallAndSynthesize(t *testing.T) {
 	}
 	t.Log("Started local service", model)
 	s.mu.Lock()
-	origin := s.link
+	origin, running := s.link, s.worker
 	s.mu.Unlock()
+	defer func() {
+		s.stopWorker()
+		if !running.cmd.ProcessState.Success() {
+			t.Errorf("studio worker exited with %s", running.cmd.ProcessState)
+		}
+	}()
 	client := &http.Client{Timeout: 8 * time.Minute}
 	get := func(path string) []byte {
 		res, err := client.Get(origin + path)
@@ -112,60 +117,106 @@ func TestInstallAndSynthesize(t *testing.T) {
 		}
 		return dataOut
 	}
-	variants := []string{"v5"}
-	var sample []byte
-	var recognition struct{ Text string }
+	// Import, save, and reopen only the shipped synthetic sample. The temporary
+	// path includes spaces and non-ASCII characters, as do real Windows libraries.
+	sample, err := os.ReadFile(filepath.Join(root, "app", "presets", "young_f.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := ""
 	if model == "sovits" {
-		// Exercise audio import and ASR with a synthetic sample in the disposable library.
-		var err error
-		sample, err = os.ReadFile(filepath.Join(root, "app", "presets", "young_f.wav"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		var recognition struct{ Text string }
 		result := post("transcribe", map[string]any{"audio": sample}, 200)
 		if err := json.Unmarshal(result, &recognition); err != nil || recognition.Text == "" {
 			t.Fatal("expected a local transcript", err)
 		}
+		prompt = recognition.Text
 		t.Log("Verified local audio import and transcription")
-		variants = append(variants, "v2")
 	}
-	for _, variant := range variants {
-		data := map[string]any{"model": model, "text": "你好，欢迎来到声音工作台。", "preset": "young_f", "style": "original", "language": "chinese", "seed": 1120, "variant": variant, "review": false}
-		if variant == "v2" {
-			delete(data, "preset")
-			data["audio"], data["prompt"] = sample, recognition.Text
-		}
-		post("generate", data, 202)
+	var saved struct{ Voice string }
+	result := post("saveVoice", map[string]any{"audio": sample, "prompt": prompt}, 200)
+	if err := json.Unmarshal(result, &saved); err != nil || saved.Voice == "" {
+		t.Fatal("expected a saved sample", err)
+	}
+	var playback struct{ Audio []byte }
+	result = post("voiceSample", map[string]any{"voice": saved.Voice}, 200)
+	if err := json.Unmarshal(result, &playback); err != nil || !bytes.HasPrefix(playback.Audio, []byte("RIFF")) {
+		t.Fatal("expected a playable reference", err)
+	}
+	t.Log("Verified voice library save and playback")
+
+	type status struct {
+		Phase, File, Message, Voice, Label string
+		Profile                            struct{ Variants map[string]bool }
+	}
+	wait := func(label string) status {
+		t.Helper()
 		last := ""
 		for {
-			var state struct{ Phase, File, Message string }
+			var state status
 			if err := json.Unmarshal(get("api/status"), &state); err != nil {
 				t.Fatal(err)
 			}
-			if state.Phase == "done" {
-				audio := get("audio/" + url.PathEscape(state.File))
-				rate := rates[model]
-				if variant == "v2" {
-					rate = 32000
-				}
-				if len(audio) < int(rate) || string(audio[:4]) != "RIFF" || binary.LittleEndian.Uint32(audio[24:28]) != rate ||
-					bytes.Count(audio[100:], []byte{0}) == len(audio)-100 {
-					t.Fatal("invalid WAV")
-				}
-				t.Log(fmt.Sprintf("Verified %s, %d Hz WAV, %d bytes", model, rate, len(audio)))
-				break
-			}
 			if state.Phase != "busy" {
-				t.Fatal(state.Phase, state.Message)
+				return state
 			}
 			if state.Message != last {
 				last = state.Message
-				t.Log(model, variant, last)
+				t.Log(model, label, last)
 			}
 			select {
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
 			case <-time.After(time.Second):
+			}
+		}
+	}
+	generate := func(caseName string, extra map[string]any, rate uint32) status {
+		t.Helper()
+		data := map[string]any{"model": model, "text": "你好，欢迎来到声音工作台。", "style": "original", "language": "chinese", "seed": 1120, "review": false}
+		for k, v := range extra {
+			data[k] = v
+		}
+		post("generate", data, 202)
+		state := wait(caseName)
+		expected, _ := extra["voice"].(string)
+		if state.Phase != "done" || state.Voice != expected {
+			t.Fatal(caseName, state.Phase, state.Message)
+		}
+		audio := get("audio/" + url.PathEscape(state.File))
+		if len(audio) < int(rate) || string(audio[:4]) != "RIFF" || binary.LittleEndian.Uint32(audio[24:28]) != rate ||
+			binary.LittleEndian.Uint16(audio[22:24]) != 1 || binary.LittleEndian.Uint16(audio[34:36]) != 16 ||
+			bytes.Count(audio[100:], []byte{0}) == len(audio)-100 {
+			t.Fatal("invalid WAV")
+		}
+		t.Logf("Verified %s, %d Hz WAV, %d bytes (%s)", model, rate, len(audio), caseName)
+		return state
+	}
+	generate("preset", map[string]any{"preset": "young_f"}, rates[model])
+	switch model {
+	case "voxcpm":
+		generate("expressive voice", map[string]any{"voice": saved.Voice, "style": "chat"}, 48000)
+	case "qwen3":
+		generate("speaker only", map[string]any{"voice": saved.Voice, "speakerOnly": true}, 24000)
+	case "sovits":
+		generate("V2 Pro Plus", map[string]any{"voice": saved.Voice, "variant": "v2"}, 32000)
+		post("train", map[string]any{"voice": saved.Voice}, 200)
+		state := wait("fine-tuning")
+		profile := filepath.Join(local, "VoiceStudio", "音色", saved.Voice, ".sovits", "voice.safetensors")
+		if state.Phase == "error" && strings.HasPrefix(state.Message, "微调后未通过音色或读音复核") && !exists(profile) {
+			t.Log("Verified evaluation veto on synthetic clip, original retained")
+			return
+		}
+		if state.Phase != "tuned" || state.Voice != saved.Voice || len(state.Profile.Variants) == 0 || !exists(profile) {
+			t.Fatal("fine-tuning", state.Phase, state.Message)
+		}
+		for _, v := range []string{"v5", "v2"} {
+			if _, ok := state.Profile.Variants[v]; ok {
+				rate := map[string]uint32{"v5": 48000, "v2": 32000}[v]
+				check := generate("tuned "+v, map[string]any{"voice": saved.Voice, "variant": v, "tuned": true}, rate)
+				if !strings.Contains(check.Label, "个人微调") {
+					t.Fatal("profile was not applied")
+				}
 			}
 		}
 	}

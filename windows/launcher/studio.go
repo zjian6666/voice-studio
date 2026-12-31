@@ -32,7 +32,6 @@ type studio struct {
 	link              string
 	cancel            context.CancelFunc
 	done              chan struct{}
-	testStacks        io.Writer // set only by the disposable integration test
 }
 
 type operation struct {
@@ -105,10 +104,6 @@ func (s *studio) start(ctx context.Context) error {
 	s.update("正在打开工作台 · Starting Voice Studio")
 	cmd := s.command(context.Background(), python(venv), "-I", "-B", "-X", "utf8", "-u", "app/server.py",
 		"--port", "0", "--manager-port", strconv.Itoa(s.port))
-	if s.testStacks != nil {
-		cmd.Args = append(cmd.Args, "--test-stacks")
-		cmd.Stderr = s.testStacks
-	}
 	cmd.Env = append(cmd.Env, "VOICE_STUDIO_MODELS="+strings.Join(enabled, ","))
 	in, err := cmd.StdinPipe()
 	if err != nil {
