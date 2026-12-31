@@ -119,7 +119,9 @@ func TestInstallAndSynthesize(t *testing.T) {
 	}
 	// Import, save, and reopen only the shipped synthetic sample. The temporary
 	// path includes spaces and non-ASCII characters, as do real Windows libraries.
-	sample, err := os.ReadFile(filepath.Join(root, "app", "presets", "young_f.wav"))
+	// The young presenter used for the preset test is under five seconds.
+	// This separate fixture retains 8.29 seconds after silence trimming.
+	sample, err := os.ReadFile(filepath.Join(root, "app", "presets", "mature_f.wav"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +144,11 @@ func TestInstallAndSynthesize(t *testing.T) {
 	result = post("voiceSample", map[string]any{"voice": saved.Voice}, 200)
 	if err := json.Unmarshal(result, &playback); err != nil || !bytes.HasPrefix(playback.Audio, []byte("RIFF")) {
 		t.Fatal("expected a playable reference", err)
+	}
+	// Normalized playback is mono 24 kHz PCM16. Fine-tuning needs six seconds
+	// and the short-reference path accepts at most ten for GPT-SoVITS.
+	if len(playback.Audio) < 6*24000*2+44 || len(playback.Audio) > 10*24000*2+44 {
+		t.Fatal("synthetic fixture is outside the fine-tuning reference range")
 	}
 	t.Log("Verified voice library save and playback")
 
