@@ -1,0 +1,17 @@
+# Inference-only dependencies for VoxCPM 2 and Qwen3-TTS 12Hz Base.
+# Avoid pulling the training suite or the upstream web demos into the runtime.
+-r base.in
+torch==2.8.0
+torchaudio==2.8.0
+transformers==4.57.3
+accelerate==1.12.0
+pydantic>=2.10,<3
+einops>=0.8,<0.9
+librosa==0.10.2
+scipy==1.15.3
+numba==0.62.1
+onnxruntime==1.23.2
+sox==1.5.0
+setuptools==80.9.0
+safetensors>=0.5,<1
+sentencepiece>=0.2,<0.3

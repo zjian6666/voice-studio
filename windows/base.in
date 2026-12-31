@@ -1,0 +1,4 @@
+# Local UI, microphone imports and WAV export
+numpy==1.26.4
+soundfile==0.13.1
+imageio-ffmpeg==0.6.0

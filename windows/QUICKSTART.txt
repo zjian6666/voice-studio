@@ -1,0 +1,27 @@
+声音工作台 · Voice Studio  |  Windows 10 / 11 x64  |  1.3.0 Beta 1
+
+1. 解压到本地文件夹。双击 VoiceStudio.exe，使用当前 Windows 用户即可。
+2. 勾选一个或多个模型，点「安装所选模型」。建议先用 GPT-SoVITS。首次下载需要网络，
+   全部安装建议预留至少 30 GB。安装依赖时请保持窗口打开。
+3. 出现「已就绪」后可断网。点「进入工作台」，选择「预设播音员」和「试用示例」，
+   再点「生成语音」。录制个人音色请切换到「我的声音」。
+4. 本机资料在 %LOCALAPPDATA%\VoiceStudio 下的「音色」和「成品」。
+   模型和程序文件单独存于 app。升级时请勿删除整个 VoiceStudio 文件夹。
+5. 需要 Edge 或 Chrome，部分电脑需要 Microsoft Visual C++ x64 运行库。
+   这是未做 Authenticode 签名的测试版本。只从项目发布页获取，并先核对 SHA-256。
+
+1. Extract the ZIP and open VoiceStudio.exe as a regular Windows user.
+2. Select one or more models and click Install selected. Try GPT-SoVITS first.
+   Setup uses the internet. Allow at least 30 GB for the full set. Keep this window open.
+3. Once Ready appears, disconnect if desired and click Open studio. The studio UI is in Chinese.
+   Pick 预设播音员 (presenter), 试用示例 (sample text) and 生成语音 (generate).
+   Select 我的声音 (my voice) for a reference recording.
+4. Your library lives in %LOCALAPPDATA%\VoiceStudio\音色 and 成品.
+   Program files and models live in app. Preserve your library during updates.
+5. Edge or Chrome is required. Some PCs need the Microsoft Visual C++ x64 runtime.
+   This beta is unsigned. Download from the project release page and verify the checksum.
+
+中文说明    https://github.com/zjian6666/voice-studio
+English     https://github.com/zjian6666/voice-studio/blob/main/README.en.md
+
+仅使用本人或已获授权的声音。Use only your own voice or recordings you have permission to use.
