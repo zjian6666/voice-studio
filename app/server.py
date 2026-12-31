@@ -377,6 +377,27 @@ def open_local(item):
         subprocess.Popen(["/usr/bin/open", str(item)])
 
 
+def wait_for_launcher():
+    """Return when the desktop manager closes its private pipe."""
+    if os.name != "nt":
+        sys.stdin.buffer.readline()
+        return
+
+    # Avoid a blocking CRT read on fd 0 while native libraries are being
+    # initialized. The launcher signals EOF and never sends application data.
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+    import time
+    peek = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
+    peek.argtypes = (wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+                     wintypes.LPDWORD, wintypes.LPDWORD, wintypes.LPDWORD)
+    peek.restype = wintypes.BOOL
+    handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+    while peek(handle, None, 0, None, None, None):
+        time.sleep(0.4)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -460,7 +481,13 @@ def main():
     parser.add_argument("--open", action="store_true")
     parser.add_argument("--manager-port", type=int, help="Private parent launcher port")
     parser.add_argument("--port", type=int, default=8808)
+    parser.add_argument("--test-stacks", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.test_stacks:
+        # Only the disposable Windows integration test opts into this. Stack
+        # locations go to the test stream, without user text or local variables.
+        import faulthandler
+        faulthandler.dump_traceback_later(75, repeat=True)
     if args.manager_port is not None:
         if args.port != 0 or not 1 <= args.manager_port <= 65535:
             parser.error("Use --port 0 and a valid manager port.")
@@ -489,7 +516,7 @@ def main():
         if MANAGER_PORT:
             def watch_parent():
                 # A closed pipe includes an unexpected exit of the desktop manager.
-                sys.stdin.buffer.readline()
+                wait_for_launcher()
                 server.shutdown()
 
             threading.Thread(target=watch_parent, daemon=True).start()
