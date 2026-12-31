@@ -481,13 +481,7 @@ def main():
     parser.add_argument("--open", action="store_true")
     parser.add_argument("--manager-port", type=int, help="Private parent launcher port")
     parser.add_argument("--port", type=int, default=8808)
-    parser.add_argument("--test-stacks", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.test_stacks:
-        # Only the disposable Windows integration test opts into this. Stack
-        # locations go to the test stream, without user text or local variables.
-        import faulthandler
-        faulthandler.dump_traceback_later(75, repeat=True)
     if args.manager_port is not None:
         if args.port != 0 or not 1 <= args.manager_port <= 65535:
             parser.error("Use --port 0 and a valid manager port.")
