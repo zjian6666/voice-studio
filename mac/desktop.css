@@ -1,0 +1,39 @@
+body{-webkit-user-select:none;overscroll-behavior:none}
+textarea,input,#excerpt,#message,#sample,#details{-webkit-user-select:text}
+button,a,input,select,textarea{-webkit-app-region:no-drag}
+button:focus-visible,a:focus-visible{outline:3px solid #65b8a5;outline-offset:2px}
+button:not(.link):not(:disabled):active,.plain:active{transform:scale(.985)}
+.bound{width:min(1120px,93%)}
+.topbar{height:56px}
+.brand{font-size:17px}
+.brand svg{width:30px;height:30px;border-radius:9px}
+.intro{margin:24px 0 20px}
+h1{font-size:28px}
+.intro p{margin-top:5px;font-size:14px}
+.card{padding:24px 26px}
+footer{padding:20px 0}
+#text{font-family:-apple-system,"PingFang SC",sans-serif;min-height:136px}
+#message{scroll-margin-bottom:16px}
+#timer{white-space:nowrap;font-size:13px}
+audio{display:block}
+@media(max-height:790px){
+  .intro{margin:16px 0}
+  h1{font-size:25px}
+  .card{padding:18px 22px}
+  .cardtop{margin-bottom:14px}
+  .topbar{height:50px}
+  .toneTitle,.buttons{margin-top:12px}
+  .strength,.direction{margin-top:10px}
+  #text{min-height:106px}
+  footer{padding:14px 0}
+}
+@media(max-width:990px){
+  .card{padding:18px}
+  .intro{gap:8px}
+  .picker{gap:8px}
+  .modelOptions button{padding:8px 12px}
+  .buttons{gap:6px}
+  .buttons .plain,.buttons #compare{padding:0 6px}
+  .guide p{font-size:16px}
+  .bottom{font-size:11px}
+}
