@@ -37,6 +37,7 @@ func TestInstallAndSynthesize(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Minute)
 	defer cancel()
 	s := newStudio(root, 32001)
+	s.testStacks = os.Stderr
 	defer s.shutdown()
 	t.Log("Installing", model)
 	if err := s.setup(ctx, operation{Action: "install", Models: []string{model}}); err != nil {
@@ -45,12 +46,14 @@ func TestInstallAndSynthesize(t *testing.T) {
 	if !prepared(root, model) {
 		t.Fatal("model missing after install")
 	}
+	t.Log("Verified installation", model)
 	if err := s.setup(ctx, operation{Action: "check", Models: []string{model}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.start(ctx); err != nil {
 		t.Fatal(err)
 	}
+	t.Log("Started local service", model)
 	s.mu.Lock()
 	origin := s.link
 	s.mu.Unlock()
