@@ -104,6 +104,10 @@ func exists(path string) bool {
 	return err == nil && st.Mode().IsRegular() && st.Size() > 0
 }
 
+// Some upstream __init__.py files are deliberately empty. Check the size
+// against their manifest entry without rehashing gigabytes on each UI poll.
+const emptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
 func prepared(root string, model string) bool {
 	if !exists(filepath.Join(root, python(venv))) {
 		return false
@@ -134,7 +138,8 @@ func prepared(root string, model string) bool {
 		if base == "sovits" {
 			file = ".runtime/sovits/" + file
 		}
-		if !exists(filepath.Join(root, file)) {
+		st, err := os.Stat(filepath.Join(root, file))
+		if err != nil || !st.Mode().IsRegular() || (st.Size() == 0) != (pair[0] == emptySHA256) {
 			return false
 		}
 		count++

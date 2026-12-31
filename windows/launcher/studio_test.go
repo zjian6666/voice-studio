@@ -95,3 +95,39 @@ func TestRejectPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestSovitsReadiness(t *testing.T) {
+	root := t.TempDir()
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := atomicWrite(filepath.Join(root, name), data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	initFile := "repo/GPT_SoVITS/AR/__init__.py"
+	modelFile := "artifacts/example.bin"
+	asset := func(name string) string { return ".runtime/sovits/" + name }
+	for _, env := range []string{venv, speechEnv} {
+		write(python(env), []byte("python"))
+	}
+	write(asset(modelFile), []byte("example"))
+	hash := fileHash(filepath.Join(root, asset(modelFile)))
+	write("sovits/SHA256SUMS", []byte(emptySHA256+"  "+initFile+"\n"+hash+"  "+modelFile+"\n"))
+	write(".runtime/verified/sovits", []byte(version))
+	if prepared(root, "sovits") {
+		t.Fatal("missing package marker accepted")
+	}
+	write(asset(initFile), nil)
+	if !prepared(root, "sovits") {
+		t.Fatal("valid empty package marker rejected")
+	}
+	write(asset(initFile), []byte("unexpected"))
+	if prepared(root, "sovits") {
+		t.Fatal("unexpected data in an empty file accepted")
+	}
+	write(asset(initFile), nil)
+	write(asset(modelFile), nil)
+	if prepared(root, "sovits") {
+		t.Fatal("truncated model accepted")
+	}
+}

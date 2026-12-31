@@ -85,13 +85,16 @@ func TestInstallAndSynthesize(t *testing.T) {
 	if !bytes.Contains(get(""), []byte("声音工作台")) {
 		t.Fatal("missing site")
 	}
-	variants := []string{"v5"}
-	if model == "sovits" {
-		variants = append(variants, "v2")
-	}
-	for _, variant := range variants {
-		body, _ := json.Marshal(map[string]any{"model": model, "text": "你好，欢迎来到声音工作台。", "preset": "young_f", "style": "original", "language": "chinese", "seed": 1120, "variant": variant, "review": false})
-		req, _ := http.NewRequest("POST", origin+"api/generate", bytes.NewReader(body))
+	post := func(operation string, data map[string]any, status int) []byte {
+		t.Helper()
+		body, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(ctx, "POST", origin+"api/"+operation, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
 		req.Header.Set("Origin", origin[:len(origin)-1])
 		req.Header.Set("X-Vox-Token", info.Token)
 		req.Header.Set("Content-Type", "application/json")
@@ -99,10 +102,38 @@ func TestInstallAndSynthesize(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
-		if resp.StatusCode != 202 {
-			t.Fatal(resp.Status)
+		defer resp.Body.Close()
+		dataOut, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != status {
+			t.Fatal(operation, resp.Status, err, string(dataOut))
 		}
+		return dataOut
+	}
+	variants := []string{"v5"}
+	var sample []byte
+	var recognition struct{ Text string }
+	if model == "sovits" {
+		// Exercise audio import and ASR with a synthetic sample in the disposable library.
+		var err error
+		sample, err = os.ReadFile(filepath.Join(root, "app", "presets", "young_f.wav"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := post("transcribe", map[string]any{"audio": sample}, 200)
+		if err := json.Unmarshal(result, &recognition); err != nil || recognition.Text == "" {
+			t.Fatal("expected a local transcript", err)
+		}
+		t.Log("Verified local audio import and transcription")
+		variants = append(variants, "v2")
+	}
+	for _, variant := range variants {
+		data := map[string]any{"model": model, "text": "你好，欢迎来到声音工作台。", "preset": "young_f", "style": "original", "language": "chinese", "seed": 1120, "variant": variant, "review": false}
+		if variant == "v2" {
+			delete(data, "preset")
+			data["audio"], data["prompt"] = sample, recognition.Text
+		}
+		post("generate", data, 202)
+		last := ""
 		for {
 			var state struct{ Phase, File, Message string }
 			if err := json.Unmarshal(get("api/status"), &state); err != nil {
@@ -123,6 +154,10 @@ func TestInstallAndSynthesize(t *testing.T) {
 			}
 			if state.Phase != "busy" {
 				t.Fatal(state.Phase, state.Message)
+			}
+			if state.Message != last {
+				last = state.Message
+				t.Log(model, variant, last)
 			}
 			select {
 			case <-ctx.Done():
