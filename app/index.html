@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+<title>声音工作台 · 本地配音与声音克隆</title>
+</head>
+<body>
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m4-8v12M10 2v20m4-16v12m4-10v8m4-6v4"/></symbol>
+ <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></symbol>
+ <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7v-2q0-1 1-1h6l2 2h8q1 0 1 2v2M3 7v12q0 1 1 1h16l2-10H5L3 19"/></symbol>
+ <symbol id="up" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></symbol>
+ <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 5v7q0 6 8 10 8-4 8-10V5Z M8.5 12l2.3 2.5 5-5"/></symbol>
+ <symbol id="playMark" viewBox="0 0 24 24"><path d="M7 5q0-2 1.7-1l12 7q1.7 1 0 2l-12 7Q7 21 7 19Z"/></symbol>
+ <symbol id="stopMark" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/></symbol>
+ <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+</svg>
+<header><div class="bound topbar">
+ <div class="brand"><svg><use href="#wave"/></svg>声音工作台</div>
+ <div class="actions"><span id="status">正在连接</span><button class="plain" id="outputs"><svg><use href="#folder"/></svg>成品文件夹</button></div>
+</div></header>
+<main class="bound">
+ <section class="intro">
+  <div><h1>给文稿配音</h1>
+  <p>选一位播音员，或用自己的声音朗读文稿。</p></div>
+  <div class="picker">
+   <span id="pickLabel">合成模型</span>
+   <div class="modelOptions" role="group" aria-labelledby="pickLabel">
+    <button type="button" aria-pressed="true" data-model="voxcpm" disabled>VoxCPM 2</button>
+    <button type="button" aria-pressed="false" data-model="qwen3" disabled>Qwen3-TTS · Base</button>
+    <button type="button" aria-pressed="false" data-model="sovits" disabled>GPT-SoVITS</button>
+   </div>
+  </div>
+ </section>
+ <form id="form">
+ <div class="grid">
+  <section class="card">
+   <div class="cardtop"><h2><span>01</span>选择声音</h2><button class="link" type="button" id="packs" hidden>音色文件夹</button><span id="presetCount"></span></div>
+   <fieldset id="left">
+    <div id="sources" role="group" aria-label="声音来源">
+     <button type="button" id="usePresets" aria-pressed="true" disabled><svg><use href="#wave"/></svg>预设播音员</button>
+     <button type="button" id="usePersonal" aria-pressed="false" disabled><svg><use href="#mic"/></svg>我的声音</button>
+    </div>
+    <div id="studioVoices">
+     <div id="presenters" role="group" aria-label="预设播音员"></div>
+     <template id="presenterTemplate">
+      <div class="presenter">
+       <button class="tryVoice" type="button"><svg aria-hidden="true"><use href="#playMark"/></svg></button>
+       <button class="pickVoice" type="button" aria-pressed="false"><span><b></b><small></small></span><svg aria-hidden="true"><use href="#tick"/></svg></button>
+      </div>
+     </template>
+     <audio id="samplePlayer" preload="none" hidden></audio>
+     <div class="line audition"><span id="sampleHint" role="status"></span><span id="sampleTime"></span></div>
+    </div>
+    <div id="personal" hidden>
+    <select id="voice" aria-label="选择已保存的音色" hidden><option value="">录音或导入新声音</option></select>
+    <div id="fresh">
+     <div class="guide">
+      <div class="line"><b id="practiceLabel">惊喜 · 1 / 10</b><button type="button" id="nextSample" class="link">换一段</button></div>
+      <p id="sample">你猜怎么着？我本来只想试试看，没想到，真的一次就成功了！</p>
+     </div>
+     <div class="choice">
+      <button type="button" class="record" id="record"><svg><use href="#mic"/></svg><span id="recordLabel">开始录音</span></button>
+      <button type="button" class="plain" id="import"><svg><use href="#up"/></svg>导入音频</button>
+      <input type="file" accept="audio/*,.m4a,.wav,.mp3,.aac,.flac,.webm" id="file" hidden>
+     </div>
+     <div id="meter" hidden><canvas id="line" width="600" height="44"></canvas><span id="timer">0.0 s</span></div>
+     <div id="preview" hidden>
+      <div class="line"><span id="filename"></span><button id="discard" type="button" class="link">移除</button></div>
+      <audio controls id="inputPlayer" aria-label="试听参考声音"></audio>
+     </div>
+     <small id="help">想象朋友就在面前。开头带点好奇，停一下，笑着说出结果。</small>
+     <div class="line prompt"><label for="prompt">录音原话 <em>选填</em></label><span class="promptTools"><button class="link" type="button" id="copy">填入示例</button><button class="link" type="button" id="recognize" disabled>本机识别</button></span></div>
+     <textarea id="prompt" rows="2" maxlength="300" placeholder="可点「本机识别」后校正，或逐字写下原话。"></textarea>
+     <div class="line storeLine">
+      <label class="check"><input type="checkbox" id="remember">生成时保存音色</label>
+      <button type="button" id="saveClip" class="link" disabled>直接保存音色</button>
+     </div>
+    </div>
+    <div id="saved" hidden>
+     <div class="line packLine"><p id="packHelp"></p><button type="button" id="hearSaved" class="link">听原声</button></div>
+     <audio controls id="savedPlayer" hidden aria-label="已保存的原声"></audio>
+     <div class="line prompt"><label for="savedPrompt">本次参考原话</label><button class="link" type="button" id="savedRecognize">本机识别</button></div>
+     <textarea id="savedPrompt" rows="2" maxlength="300" placeholder="识别后可校正，不改动原录音。"></textarea>
+    </div>
+    <div id="trainPane" hidden>
+     <div class="line tuneTitle"><label>个人微调</label><span id="trainingState"></span></div>
+     <p id="trainHint"></p>
+     <details id="extraSamples">
+      <summary>补充长录音或其他样本</summary>
+      <div class="material">
+       <div class="line recordOptions"><button id="openRead" class="link" type="button"><svg><use href="#mic"/></svg>一分钟跟读</button><button id="addRecording" class="link" type="button"><svg><use href="#up"/></svg>导入长录音</button></div>
+       <input type="file" accept="audio/*,.m4a,.wav,.mp3,.aac,.flac,.webm" id="trainingFile" hidden>
+       <div id="chosenRecording" class="line" hidden><span id="longName"></span><button class="link" type="button" id="removeLong">移除</button></div>
+       <audio id="supplementPlayer" controls hidden aria-label="回听补充录音" preload="metadata"></audio>
+       <small>15–90 秒，最大 30 MB。请选择同一人的独白。本机分句和识别，仅用于本次微调。</small>
+       <div id="sampleList"></div>
+      </div>
+     </details>
+     <small id="trainingProgress" role="status" hidden></small>
+     <div class="trainActions"><button type="button" class="plain" id="train">本机微调</button>
+      <label class="check" id="useProfile" hidden><input type="checkbox" id="tuned">使用微调版</label>
+      <button type="button" id="moreSample" class="link">录下一段</button>
+     </div>
+    </div>
+    </div>
+   </fieldset>
+  </section>
+  <section class="card write">
+   <div class="cardtop"><h2><span>02</span>合成文稿</h2><button class="link" type="button" id="example">试用示例</button></div>
+   <fieldset id="right">
+    <div class="text">
+     <textarea aria-label="要合成的新文稿" id="text" maxlength="3000" placeholder="输入要朗读的文稿。用逗号和句号控制停顿，长文会自动分段。"></textarea>
+     <div class="line"><span id="count">0 / 3000</span><button class="link" type="button" id="clear">清空</button></div>
+    </div>
+    <div id="voxpane">
+    <div class="line toneTitle"><label>说话语气</label><button type="button" id="original" class="link" aria-pressed="false">跟随原声</button></div>
+    <div class="styles" id="styles" role="group" aria-label="说话语气"></div>
+    <div id="expression">
+     <div class="strength">
+      <label>表现力</label>
+      <div class="levels" role="group" aria-label="表现力">
+       <button type="button" data-level="light" aria-pressed="false">克制</button>
+       <button type="button" data-level="natural" aria-pressed="true">自然</button>
+       <button type="button" data-level="strong" aria-pressed="false">饱满</button>
+      </div>
+     </div>
+     <div class="direction"><span id="direction"></span><button id="custom" type="button" class="link" aria-expanded="false" aria-controls="control">补充语气</button></div>
+     <input id="control" aria-label="补充语气" hidden type="text" maxlength="100" placeholder="例如，问句稍微上扬，结尾放慢一些">
+    </div>
+    <small id="originalHint" hidden>沿用录音里的节奏和情绪。录音原话填写准确时，通常更贴近本人。</small>
+    </div>
+    <div id="qwenpane" hidden>
+     <div class="qsettings">
+      <label>朗读语言<select id="language"></select></label>
+      <label>克隆方式<select id="referenceMode">
+       <option value="auto">自动匹配</option><option value="speaker">仅参考音色</option>
+      </select></label>
+     </div>
+     <div class="qnote"><b id="qwenStatus"></b><p id="qwenTip"></p></div>
+    </div>
+    <div id="gsvPane" hidden>
+     <div class="qsettings">
+      <label>模型版本<select id="variant">
+       <option value="v5">V5 Turbo · 48 kHz</option><option value="v2">V2 Pro Plus · 32 kHz</option>
+      </select></label>
+      <label>朗读节奏<select id="reading">
+       <option value="natural">跟随原声</option><option value="bright">轻快口播</option>
+       <option value="warm">舒缓叙述</option><option value="clear">清晰讲解</option>
+      </select></label>
+     </div>
+     <div class="qnote gsvNote"><b id="gsvStatus"></b><p id="gsvTip"></p></div>
+     <div class="line gsvTools">
+      <label class="check" title="关闭后合成更快。开启后在本机复核读音，个人音色额外比较两版与原声的相似度。"><input type="checkbox" id="review" checked><span id="reviewLabel">复核读音</span></label>
+      <label class="against">对比对象<select id="against"><option value="voxcpm">VoxCPM 2</option><option value="qwen3">Qwen3-TTS</option></select></label>
+     </div>
+    </div>
+   </fieldset>
+   <div class="buttons">
+    <button id="compareModels" type="button" class="plain" disabled>模型对比</button>
+    <button id="compareTuning" type="button" class="plain" hidden disabled>微调对比</button>
+    <button id="compare" type="button" class="plain" disabled>语气对比</button>
+    <button class="make" type="submit" id="make" disabled><svg><use href="#wave"/></svg><span id="makeLabel">生成语音</span></button>
+   </div>
+   <div class="line bottom"><span id="mode"></span><span id="rate">48 kHz · WAV</span></div>
+  </section>
+ </div>
+ </form>
+ <div id="message" role="status" hidden></div>
+ <section class="card" id="comparison" hidden>
+  <div class="line"><h2 id="compareTitle">对比试听</h2><span>试听不保存到成品</span></div>
+  <p id="excerpt"></p>
+  <div class="takes">
+   <div><div class="takeHead"><label for="dry" id="firstLabel">跟随原声</label><button type="button" data-use="voxcpm" class="link" hidden>选用</button></div><audio controls id="dry"></audio></div>
+   <div><div class="takeHead"><label for="styled" id="takeLabel"></label><button type="button" data-use="qwen3" class="link" hidden>选用</button></div><audio controls id="styled"></audio></div>
+  </div>
+ </section>
+ <section class="card result" id="result" hidden>
+  <div><h2>试听成品</h2><p id="details"></p></div>
+  <audio controls id="outputPlayer" aria-label="试听合成语音"></audio>
+  <a id="download" class="plain">另存 WAV</a>
+ </section>
+ <footer><svg><use href="#shield"/></svg>仅限本机访问 · 仅使用自己的声音或已获授权的录音</footer>
+</main>
+<dialog id="readRoom" aria-labelledby="readTitle" aria-describedby="readIntro">
+ <div class="room">
+  <div class="readHead">
+   <div class="line"><h2 id="readTitle"><svg aria-hidden="true"><use href="#mic"/></svg>一分钟跟读</h2><span class="readBadge">15–90 秒</span></div>
+   <p id="readIntro">像给朋友讲故事一样读，每段之间停半秒。左侧的语气提示不用读，也可以自由讲述。</p>
+  </div>
+  <div class="readSheet" tabindex="0" aria-label="陪爸爸看日出，八段跟读稿">
+   <p><b>好奇</b><span>你猜，今天早上五点，谁敲开了我的房门？是我爸。他说，走，去看日出！</span></p>
+   <p><b>疑惑</b><span>我一看窗外，黑乎乎的，还飘着小雨。爸，这样的天气，能看见太阳吗？</span></p>
+   <p><b>讲述</b><span>他没回答，往我手里塞了个热包子，拎起相机就往楼下走。我只好跟上。</span></p>
+   <p><b>失望</b><span>到了海边，风一吹，雨倒是停了。可眼前灰蒙蒙的一片，连条船都看不清。</span></p>
+   <p><b>惊喜</b><span>正想劝他回家，他忽然拉了我一下。快看！云底下，露出了一条金边。</span></p>
+   <p><b>雀跃</b><span>就那么几秒钟，整个海面都亮了。我赶紧回头喊，爸，快拍呀！</span></p>
+   <p><b>轻声</b><span>你知道他在拍什么吗？镜头对着我。他说，别动，就刚才那个笑，再来一次。</span></p>
+   <p><b>微笑</b><span>回家的路上，我翻了翻相机。那天早上，太阳只拍了一张，我倒有十几张。</span></p>
+  </div>
+  <div class="readFoot">
+   <div id="readMeter" hidden><canvas id="readLine" width="600" height="44"></canvas><span id="readTime"></span></div>
+   <audio id="readBack" controls hidden aria-label="回听本次跟读" preload="metadata"></audio>
+   <p id="readInfo" role="status"></p>
+   <div class="readActions">
+    <button id="cancelRead" type="button" class="link">取消</button>
+    <button id="startRead" type="button" class="record"><svg aria-hidden="true"><use href="#mic"/></svg><span id="readLabel">开始录音</span></button>
+    <button id="useRead" type="button" class="plain" disabled>使用这段录音</button>
+   </div>
+  </div>
+ </div>
+</dialog>
+</body></html>
