@@ -1,0 +1,56 @@
+name: Windows desktop verification
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Test public models in addition to the desktop build (multi-GB)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(inputs.models && '["voxcpm","qwen3","sovits"]' || '["desktop"]') }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Verify program and synthetic fixtures
+        run: |
+          python -B -m unittest discover -s tests -v
+          node --check app/app.js
+          node --check windows/launcher/ui/setup.js
+      - name: Build and test the selected profile
+        shell: pwsh
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          go install github.com/akavel/rsrc@v0.10.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "$(go env GOPATH)\bin;$env:PATH"
+          if ($env:ENGINE -ne 'desktop') { $env:STUDIO_TEST_MODEL = $env:ENGINE }
+          python -B windows/build.py
+      - name: Run the packaged x64 executable on Windows
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path .build/windows/VoiceStudio.exe
+          $dest = Join-Path $env:RUNNER_TEMP "voice-studio-unpacked"
+          $proc = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList '--check-bundle', $dest
+          if ($proc.ExitCode) { throw "Executable exited with $($proc.ExitCode)" }
+          foreach ($file in 'app/server.py','app/presets/mature_f.wav','windows/torch.lock','sovits/worker.py') {
+            $a = (Get-FileHash -Path $file).Hash
+            $b = (Get-FileHash -Path (Join-Path $dest $file)).Hash
+            if ($a -ne $b) { throw "$file did not match its source" }
+          }
