@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>声音工作台 · Voice Studio</title>
+<link rel="icon" href="/studio.ico">
+<link rel="stylesheet" href="/setup.css">
+<script src="/setup.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <div class="brand"><img width="36" height="36" src="/studio.ico" alt=""><strong data-i="title">声音工作台</strong></div>
+    <div class="badge"><span class="dot"></span>Windows x64 <span id="version"></span></div>
+    <button class="link" id="language">English</button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div><h1 data-i="models">本机模型</h1>
+    <p data-i="help">按需下载。模型就绪后，断网也能生成语音。</p></div>
+    <button class="primary" id="start" disabled><span data-i="start">进入工作台</span><span aria-hidden="true"> →</span></button>
+  </div>
+  <section aria-label="Models" id="engines">
+    <label>
+      <input type="checkbox" value="voxcpm">
+      <span class="model"><b>VoxCPM 2</b><small data-i="vox">聊天、口播、叙述与讲解，可调整表现力</small></span>
+      <span class="size">48 kHz · 5.0 GB</span><span class="state" id="voxcpm">…</span>
+    </label>
+    <label>
+      <input type="checkbox" value="qwen3">
+      <span class="model"><b>Qwen3-TTS · Base</b><small data-i="qwen">多语言朗读，支持仅参考音色</small></span>
+      <span class="size">24 kHz · 4.5 GB</span><span class="state" id="qwen3">…</span>
+    </label>
+    <label>
+      <input type="checkbox" value="sovits" checked>
+      <span class="model"><b>GPT-SoVITS</b><small data-i="gsv">中文为主，本机识别、个人微调和读音复核</small></span>
+      <span class="size">48 / 32 kHz · ≈ 3 GB</span><span class="state" id="sovits">…</span>
+    </label>
+    <div class="controls">
+      <label class="route"><input type="checkbox" id="mirror"><span data-i="mirror">使用模型镜像</span></label>
+      <div><button id="check" data-i="check" disabled>离线校验</button><button class="tinted" id="install" data-i="install" disabled>安装所选模型</button></div>
+    </div>
+  </section>
+  <div id="activity" role="status" aria-live="polite"><span id="spinner" hidden></span><span id="message"></span></div>
+  <aside>
+    <h2 data-i="first">首次使用</h2>
+    <p data-i="tip">建议先安装 GPT-SoVITS。显示的大小仅为模型估算，全部安装建议预留 30 GB 以上。安装工具、Python 和依赖也会占用空间。</p>
+    <p data-i="privacy">点「安装所选模型」才会联网下载公共组件。录音、原话、文稿和微调文件留在本机。镜像选项使用 ModelScope 和 hf-mirror，部分资源仍由 GitHub 提供。</p>
+    <p class="location"><span data-i="directory">资料位置</span>　<code>%LOCALAPPDATA%\VoiceStudio</code></p>
+  </aside>
+</main>
+</body>
+</html>
